@@ -179,6 +179,15 @@
       <span id="sol-strength-val">1.0×</span>
     </label>
     <span id="sol-locks-status" style="font-weight:700;color:#6ee7b7;margin-left:4px;">Locks: 0/0</span>
+    <button id="seq-start" style="background:#7c3aed;border-color:#a78bfa;">Seq Challenge (T)</button>
+  </div>
+  <div id="seq-bar" style="display:none;margin-top:8px;align-items:center;gap:10px;background:rgba(15,23,42,0.9);border:1px solid #7c3aed;border-radius:8px;padding:6px 14px;font-size:13px;color:#e2e8f0;">
+    <strong>Sequence:</strong>
+    <span id="seq-steps" style="display:flex;gap:6px;font-weight:700;"></span>
+    <div style="width:120px;height:8px;background:#1e293b;border-radius:999px;overflow:hidden;">
+      <div id="seq-timer" style="width:100%;height:100%;background:#38bdf8;transition:width 0.05s linear;"></div>
+    </div>
+    <span id="seq-msg" style="font-size:12px;color:#94a3b8;">Press highlighted key!</span>
   </div>
 
   <div class="controls-hint">
@@ -421,6 +430,78 @@
     const solStrengthInput = document.getElementById('sol-strength');
     const solStrengthVal = document.getElementById('sol-strength-val');
     const solLocksStatus = document.getElementById('sol-locks-status');
+    const seqStartBtn = document.getElementById('seq-start');
+    const seqBar = document.getElementById('seq-bar');
+    const seqStepsEl = document.getElementById('seq-steps');
+    const seqTimerEl = document.getElementById('seq-timer');
+    const seqMsgEl = document.getElementById('seq-msg');
+
+    const seqState = {
+      active: false,
+      sequence: [],
+      index: 0,
+      deadline: 0,
+      windowMs: 2500
+    };
+
+    function renderSequenceUI() {
+      if (!seqState.active) {
+        seqBar.style.display = 'none';
+        return;
+      }
+      seqBar.style.display = 'flex';
+      seqStepsEl.innerHTML = seqState.sequence.map((k, i) => {
+        const done = i < seqState.index;
+        const curr = i === seqState.index;
+        const bg = done ? '#059669' : curr ? '#7c3aed' : '#334155';
+        const border = curr ? '1px solid #e9d5ff' : '1px solid transparent';
+        return `<span style="padding:2px 8px;border-radius:5px;background:${bg};border:${border};color:#f8fafc;">${k}</span>`;
+      }).join('');
+    }
+
+    function startSequenceChallenge() {
+      const pool = ['E', 'F', 'C', 'Q'];
+      seqState.sequence = Array.from({ length: 3 }, () => pool[Math.floor(Math.random() * pool.length)]);
+      seqState.index = 0;
+      seqState.active = true;
+      seqState.deadline = performance.now() + seqState.windowMs;
+      seqMsgEl.textContent = `Press ${seqState.sequence[0]}!`;
+      seqMsgEl.style.color = '#e2e8f0';
+      playTone(440, 560, 0.1, 'sine', 0.06);
+      renderSequenceUI();
+    }
+
+    function handleSequenceKey(letter) {
+      if (!seqState.active) return;
+      if (letter === seqState.sequence[seqState.index]) {
+        seqState.index++;
+        playTone(520 + seqState.index * 110, 680 + seqState.index * 110, 0.1, 'triangle', 0.07);
+        if (seqState.index >= seqState.sequence.length) {
+          seqState.active = false;
+          for (const lock of pinLocks) {
+            lock.unlocked = true;
+            spawnParticles(lock.x + lock.w / 2, lock.y + lock.h / 2, '#34d399', 18);
+          }
+          playTone(660, 990, 0.28, 'triangle', 0.1);
+          seqMsgEl.textContent = 'SEQUENCE UNLOCKED!';
+          seqMsgEl.style.color = '#6ee7b7';
+          syncSolenoidUI();
+          setTimeout(renderSequenceUI, 900);
+          return;
+        }
+        seqState.deadline = performance.now() + seqState.windowMs;
+        seqMsgEl.textContent = `Press ${seqState.sequence[seqState.index]}!`;
+        renderSequenceUI();
+      } else {
+        seqState.active = false;
+        playTone(220, 110, 0.2, 'sawtooth', 0.07);
+        seqMsgEl.textContent = 'Wrong key! Press T to retry.';
+        seqMsgEl.style.color = '#fda4af';
+        setTimeout(renderSequenceUI, 1000);
+      }
+    }
+
+    seqStartBtn.addEventListener('click', startSequenceChallenge);
 
     function syncSolenoidUI() {
       solPowerBtn.textContent = `Power: ${solenoidState.enabled ? 'ON' : 'OFF'} (E)`;
@@ -478,17 +559,24 @@
         solenoidState.enabled = !solenoidState.enabled;
         playTone(solenoidState.enabled ? 360 : 200, solenoidState.enabled ? 520 : 140, 0.1, 'sine', 0.06);
         syncSolenoidUI();
+        handleSequenceKey('E');
       }
       if (!keys[code] && code === 'KeyF') {
         solenoidState.mode = solenoidState.mode === 'attract' ? 'repel' : 'attract';
         playTone(solenoidState.mode === 'attract' ? 420 : 280, solenoidState.mode === 'attract' ? 600 : 180, 0.12, 'triangle', 0.06);
         syncSolenoidUI();
+        handleSequenceKey('F');
       }
       if (!keys[code] && code === 'KeyC') {
         cycleChannel();
+        handleSequenceKey('C');
       }
       if (!keys[code] && code === 'KeyQ') {
         togglePhase();
+        handleSequenceKey('Q');
+      }
+      if (!keys[code] && code === 'KeyT') {
+        startSequenceChallenge();
       }
       if (code === 'KeyR' && state === 'playing') {
         loadLevel(levelIndex);
@@ -659,6 +747,19 @@
       }
 
       if (player.vy > 14) player.vy = 14;
+
+      // Update timed sequence bar
+      if (seqState.active) {
+        const remaining = Math.max(0, seqState.deadline - performance.now());
+        seqTimerEl.style.width = `${(remaining / seqState.windowMs) * 100}%`;
+        if (remaining <= 0) {
+          seqState.active = false;
+          playTone(200, 100, 0.2, 'sawtooth', 0.07);
+          seqMsgEl.textContent = 'Timed out! Press T to retry.';
+          seqMsgEl.style.color = '#fda4af';
+          setTimeout(renderSequenceUI, 1000);
+        }
+      }
 
       // Update moving platforms
       for (const mp of movingPlatforms) {
