@@ -608,23 +608,103 @@
         ctx.fillRect(e.x + 20 + eyeDir, e.y + 11 + squish, 2, 2);
       }
 
-      // Player
+      // Player (with simple idle, run, and jump animations)
       if (player.invuln === 0 || Math.floor(tick / 4) % 2 === 0) {
+        const isMoving = Math.abs(player.vx) > 0.4;
+        const isAirborne = !player.onGround;
+        const runCycle = tick * 0.28;
+        const legSwing = isMoving && !isAirborne ? Math.sin(runCycle) * 7 : 0;
+        const armSwing = isMoving && !isAirborne ? -Math.sin(runCycle) * 6 : 0;
+        const bob = !isAirborne && !isMoving ? Math.sin(tick * 0.1) * 1.2 : 0;
+        const strideBob = isMoving && !isAirborne ? Math.abs(Math.cos(runCycle)) * 2.5 : 0;
+
+        let scaleX = 1;
+        let scaleY = 1;
+        if (isAirborne) {
+          if (player.vy < -1) {
+            scaleX = 0.88;
+            scaleY = 1.12; // stretch while rising
+          } else if (player.vy > 1) {
+            scaleX = 1.08;
+            scaleY = 0.92; // compress slightly while falling
+          }
+        }
+
+        const cx = player.x + player.w / 2;
+        const bottomY = player.y + player.h;
+
+        ctx.save();
+        ctx.translate(cx, bottomY);
+        ctx.scale(scaleX, scaleY);
+        if (isMoving) {
+          ctx.rotate(player.facing * 0.06);
+        }
+
+        // Back leg
+        ctx.fillStyle = '#1e3a8a';
+        const backLegY = isAirborne ? (player.vy < 0 ? -12 : -10) : -8;
+        ctx.beginPath();
+        ctx.roundRect(-7 - legSwing * 0.7, backLegY + (isAirborne ? -2 : 0), 6, isAirborne ? 9 : 9, 3);
+        ctx.fill();
+
+        // Back arm
+        ctx.fillStyle = '#1d4ed8';
+        const backArmAngle = isAirborne ? -0.6 : armSwing * 0.06;
+        ctx.save();
+        ctx.translate(player.facing * -6, -24 + bob - strideBob);
+        ctx.rotate(backArmAngle);
+        ctx.beginPath();
+        ctx.roundRect(-3, 0, 5, 11, 2.5);
+        ctx.fill();
+        ctx.restore();
+
+        // Torso / body
         ctx.fillStyle = '#2563eb';
         ctx.beginPath();
-        ctx.roundRect(player.x, player.y, player.w, player.h, 7);
+        ctx.roundRect(-player.w / 2, -player.h + bob - strideBob, player.w, player.h - 6, 8);
         ctx.fill();
-        // Headband
+
+        // Headband / visor & trailing tail
         ctx.fillStyle = '#facc15';
-        ctx.fillRect(player.x, player.y + 8, player.w, 5);
+        ctx.fillRect(-player.w / 2, -player.h + 8 + bob - strideBob, player.w, 5);
+        const tailWave = Math.sin(tick * 0.25) * (isMoving || isAirborne ? 4 : 1.5);
+        ctx.beginPath();
+        ctx.moveTo(player.facing * -player.w / 2, -player.h + 9 + bob - strideBob);
+        ctx.lineTo(player.facing * (-player.w / 2 - 10), -player.h + 11 + tailWave + bob - strideBob);
+        ctx.lineTo(player.facing * (-player.w / 2 - 8), -player.h + 15 + tailWave + bob - strideBob);
+        ctx.lineTo(player.facing * -player.w / 2, -player.h + 13 + bob - strideBob);
+        ctx.closePath();
+        ctx.fill();
+
+        // Front leg
+        ctx.fillStyle = '#1d4ed8';
+        const frontLegY = isAirborne ? (player.vy < 0 ? -13 : -9) : -8;
+        ctx.beginPath();
+        ctx.roundRect(1 + legSwing * 0.7, frontLegY, 6, isAirborne ? 9 : 9, 3);
+        ctx.fill();
+
+        // Front arm
+        ctx.fillStyle = '#3b82f6';
+        const frontArmAngle = isAirborne ? (player.vy < 0 ? -1.1 : -0.4) : -armSwing * 0.06;
+        ctx.save();
+        ctx.translate(player.facing * 6, -24 + bob - strideBob);
+        ctx.rotate(frontArmAngle);
+        ctx.beginPath();
+        ctx.roundRect(-2.5, 0, 5, 11, 2.5);
+        ctx.fill();
+        ctx.restore();
+
         // Eyes
         const look = player.facing > 0 ? 4 : -4;
+        const eyeY = -player.h + 14 + bob - strideBob;
         ctx.fillStyle = '#fff';
-        ctx.fillRect(player.x + 8 + look, player.y + 14, 5, 5);
-        ctx.fillRect(player.x + 16 + look, player.y + 14, 5, 5);
+        ctx.fillRect(-7 + look, eyeY, 5, 5);
+        ctx.fillRect(1 + look, eyeY, 5, 5);
         ctx.fillStyle = '#0f172a';
-        ctx.fillRect(player.x + 10 + look, player.y + 16, 2, 2);
-        ctx.fillRect(player.x + 18 + look, player.y + 16, 2, 2);
+        ctx.fillRect(-5 + look, eyeY + 2, 2, 2);
+        ctx.fillRect(3 + look, eyeY + 2, 2, 2);
+
+        ctx.restore();
       }
 
       // Particles
