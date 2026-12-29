@@ -180,6 +180,7 @@
     </label>
     <span id="sol-locks-status" style="font-weight:700;color:#6ee7b7;margin-left:4px;">Locks: 0/0</span>
     <button id="seq-start" style="background:#7c3aed;border-color:#a78bfa;">Seq Challenge (T)</button>
+    <button id="restart-level-btn" style="background:#0f766e;border-color:#2dd4bf;">Restart Level (R)</button>
   </div>
   <div id="seq-bar" style="display:none;margin-top:8px;align-items:center;gap:10px;background:rgba(15,23,42,0.9);border:1px solid #7c3aed;border-radius:8px;padding:6px 14px;font-size:13px;color:#e2e8f0;">
     <strong>Sequence:</strong>
@@ -503,6 +504,19 @@
 
     seqStartBtn.addEventListener('click', startSequenceChallenge);
 
+    const restartLevelBtn = document.getElementById('restart-level-btn');
+    function restartCurrentLevel() {
+      if (lives <= 0) lives = 3;
+      loadLevel(levelIndex);
+      state = 'playing';
+      overlay.classList.add('hidden');
+      seqState.active = false;
+      renderSequenceUI();
+      syncSolenoidUI();
+      playTone(300, 460, 0.1, 'sine', 0.06);
+    }
+    restartLevelBtn.addEventListener('click', restartCurrentLevel);
+
     function syncSolenoidUI() {
       solPowerBtn.textContent = `Power: ${solenoidState.enabled ? 'ON' : 'OFF'} (E)`;
       solPowerBtn.classList.toggle('active-on', solenoidState.enabled);
@@ -578,8 +592,8 @@
       if (!keys[code] && code === 'KeyT') {
         startSequenceChallenge();
       }
-      if (code === 'KeyR' && state === 'playing') {
-        loadLevel(levelIndex);
+      if (code === 'KeyR') {
+        restartCurrentLevel();
       }
       keys[code] = true;
     });
