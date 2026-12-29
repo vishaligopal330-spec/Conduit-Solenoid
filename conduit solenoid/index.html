@@ -482,7 +482,15 @@
       overlay.classList.add('hidden');
     }
 
-    overlayBtn.addEventListener('click', startGame);
+    overlayBtn.addEventListener('click', () => {
+      if (state === 'levelcomplete') {
+        loadLevel(levelIndex + 1);
+        state = 'playing';
+        overlay.classList.add('hidden');
+      } else {
+        startGame();
+      }
+    });
 
     function rectsOverlap(a, b) {
       return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
@@ -669,12 +677,18 @@
         }
       }
 
-      // Goal flag
+      // Goal / finish point
       const goalBox = { x: level.goal.x, y: level.goal.y, w: 36, h: 60 };
       if (rectsOverlap(player, goalBox)) {
         playTone(520, 880, 0.22, 'triangle', 0.1);
+        spawnParticles(level.goal.x + 18, level.goal.y + 20, '#facc15', 22);
         if (levelIndex + 1 < LEVELS.length) {
-          loadLevel(levelIndex + 1);
+          state = 'levelcomplete';
+          showOverlay(
+            `LEVEL ${levelIndex + 1} COMPLETED!`,
+            `You reached the finish point with ${totalCoins} coins!`,
+            `Start Level ${levelIndex + 2}`
+          );
         } else {
           state = 'victory';
           showOverlay('YOU WIN!', `All 3 levels cleared with ${totalCoins} coins!`, 'Play Again');
