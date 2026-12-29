@@ -953,16 +953,20 @@
       if (rectsOverlap(player, goalBox)) {
         playTone(520, 880, 0.22, 'triangle', 0.1);
         spawnParticles(level.goal.x + 18, level.goal.y + 20, '#facc15', 22);
-        if (levelIndex + 1 < LEVELS.length) {
+        if (levelIndex === 0) {
           state = 'levelcomplete';
           showOverlay(
-            `LEVEL ${levelIndex + 1} COMPLETED!`,
+            'LEVEL 1 COMPLETED!',
             `You reached the finish point with ${totalCoins} coins!`,
-            `Start Level ${levelIndex + 2}`
+            'Start Level 2'
           );
         } else {
           state = 'victory';
-          showOverlay('YOU WIN!', `All 3 levels cleared with ${totalCoins} coins!`, 'Play Again');
+          showOverlay(
+            'CONGRATULATIONS! YOU WIN!',
+            `You conquered Level 2 and the entire futuristic substation with ${totalCoins} coins!`,
+            'Restart Game'
+          );
         }
       }
 
