@@ -389,6 +389,8 @@
     let movingPlatforms = [];
     let hazards = [];
     let particles = [];
+    let pathHistory = [];
+    let shadowEnemy = { active: false, x: 0, y: 0, w: 28, h: 36, facing: 1 };
 
     const player = {
       x: 0, y: 0, w: 28, h: 36,
@@ -507,6 +509,8 @@
         baseX: h.x,
         baseY: h.y
       }));
+      pathHistory = [];
+      shadowEnemy = { active: false, x: 0, y: 0, w: 28, h: 36, facing: 1 };
       particles = [];
       player.x = level.spawn.x;
       player.y = level.spawn.y;
@@ -762,6 +766,22 @@
           loseLife();
           return;
         }
+      }
+
+      // Shadow enemy following player's path after a 3-second delay
+      const now = performance.now();
+      pathHistory.push({ x: player.x, y: player.y, facing: player.facing, t: now });
+      while (pathHistory.length > 0 && now - pathHistory[0].t > 3200) {
+        const sample = pathHistory.shift();
+        shadowEnemy.active = true;
+        shadowEnemy.x = sample.x;
+        shadowEnemy.y = sample.y;
+        shadowEnemy.facing = sample.facing;
+      }
+      if (shadowEnemy.active && player.invuln === 0 && rectsOverlap(player, shadowEnemy)) {
+        spawnParticles(shadowEnemy.x + 14, shadowEnemy.y + 18, '#a855f7', 16);
+        loseLife();
+        return;
       }
 
       // Goal / finish point
@@ -1139,6 +1159,36 @@
         ctx.fillStyle = '#0f172a';
         ctx.fillRect(e.x + 9 + eyeDir, e.y + 11 + squish, 2, 2);
         ctx.fillRect(e.x + 20 + eyeDir, e.y + 11 + squish, 2, 2);
+      }
+
+      // Shadow enemy (replays player's path 3 seconds later)
+      if (shadowEnemy.active) {
+        ctx.save();
+        // Fading ghostly trail
+        for (let i = 0; i < Math.min(4, pathHistory.length); i++) {
+          const ghost = pathHistory[i];
+          ctx.globalAlpha = 0.08 + (i * 0.04);
+          ctx.fillStyle = '#581c87';
+          ctx.beginPath();
+          ctx.roundRect(ghost.x, ghost.y, shadowEnemy.w, shadowEnemy.h - 4, 8);
+          ctx.fill();
+        }
+        // Main shadow body
+        ctx.globalAlpha = 0.85;
+        ctx.fillStyle = '#1e1b4b';
+        ctx.shadowColor = '#a855f7';
+        ctx.shadowBlur = 14;
+        ctx.beginPath();
+        ctx.roundRect(shadowEnemy.x, shadowEnemy.y, shadowEnemy.w, shadowEnemy.h - 4, 8);
+        ctx.fill();
+        // Glowing red eyes
+        const look = shadowEnemy.facing > 0 ? 4 : -4;
+        ctx.fillStyle = '#f43f5e';
+        ctx.shadowColor = '#f43f5e';
+        ctx.shadowBlur = 8;
+        ctx.fillRect(shadowEnemy.x + 7 + look, shadowEnemy.y + 13, 5, 4);
+        ctx.fillRect(shadowEnemy.x + 15 + look, shadowEnemy.y + 13, 5, 4);
+        ctx.restore();
       }
 
       // Player (with simple idle, run, and jump animations)
