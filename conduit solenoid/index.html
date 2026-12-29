@@ -265,6 +265,9 @@
         movingPlatforms: [
           { x: 780, y: 240, w: 100, h: 18, rangeX: 70, rangeY: 0, speed: 0.03, phase: 0 },
           { x: 1090, y: 310, w: 90, h: 18, rangeX: 0, rangeY: 60, speed: 0.035, phase: 1.2 }
+        ],
+        hazards: [
+          { x: 960, y: 280, r: 12, rangeX: 70, rangeY: 0, speed: 0.045, phase: 0 }
         ]
       },
       {
@@ -315,6 +318,11 @@
           { x: 470, y: 260, w: 100, h: 18, rangeX: 80, rangeY: 0, speed: 0.032, phase: 0 },
           { x: 1660, y: 290, w: 96, h: 18, rangeX: 0, rangeY: 75, speed: 0.036, phase: 0.8 },
           { x: 2240, y: 210, w: 90, h: 18, rangeX: 60, rangeY: 0, speed: 0.04, phase: 2.0 }
+        ],
+        hazards: [
+          { x: 640, y: 250, r: 13, rangeX: 0, rangeY: 70, speed: 0.05, phase: 0 },
+          { x: 1450, y: 220, r: 13, rangeX: 90, rangeY: 0, speed: 0.048, phase: 1.1 },
+          { x: 1920, y: 260, r: 13, rangeX: 0, rangeY: 80, speed: 0.052, phase: 2.0 }
         ]
       },
       {
@@ -359,6 +367,10 @@
         movingPlatforms: [
           { x: 440, y: 230, w: 96, h: 18, rangeX: 0, rangeY: 65, speed: 0.035, phase: 0 },
           { x: 1470, y: 250, w: 100, h: 18, rangeX: 85, rangeY: 0, speed: 0.038, phase: 1.5 }
+        ],
+        hazards: [
+          { x: 860, y: 250, r: 13, rangeX: 0, rangeY: 75, speed: 0.052, phase: 0 },
+          { x: 1680, y: 230, r: 13, rangeX: 80, rangeY: 0, speed: 0.05, phase: 1.4 }
         ]
       }
     ];
@@ -375,6 +387,7 @@
     let enemies = [];
     let pinLocks = [];
     let movingPlatforms = [];
+    let hazards = [];
     let particles = [];
 
     const player = {
@@ -488,6 +501,11 @@
         baseY: mp.y,
         vx: 0,
         vy: 0
+      }));
+      hazards = (level.hazards || []).map(h => ({
+        ...h,
+        baseX: h.x,
+        baseY: h.y
       }));
       particles = [];
       player.x = level.spawn.x;
@@ -729,6 +747,20 @@
             loseLife();
             return;
           }
+        }
+      }
+
+      // Moving electrical energy obstacles
+      for (const h of hazards) {
+        const wave = Math.sin(tick * h.speed + h.phase);
+        h.x = h.baseX + wave * h.rangeX;
+        h.y = h.baseY + wave * h.rangeY;
+        const px = player.x + player.w / 2;
+        const py = player.y + player.h / 2;
+        if (player.invuln === 0 && Math.hypot(px - h.x, py - h.y) < h.r + 12) {
+          spawnParticles(h.x, h.y, '#67e8f9', 16);
+          loseLife();
+          return;
         }
       }
 
@@ -1021,6 +1053,47 @@
         ctx.fillRect(p.x, p.y, p.w, 10);
         ctx.fillStyle = '#4ade80';
         ctx.fillRect(p.x, p.y, p.w, 4);
+      }
+
+      // Moving electrical energy obstacles
+      for (const h of hazards) {
+        ctx.save();
+        // Faint warning path
+        ctx.strokeStyle = 'rgba(192, 132, 252, 0.25)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 6]);
+        ctx.beginPath();
+        ctx.moveTo(h.baseX - h.rangeX, h.baseY - h.rangeY);
+        ctx.lineTo(h.baseX + h.rangeX, h.baseY + h.rangeY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Crackling outer arcs
+        ctx.strokeStyle = '#67e8f9';
+        ctx.shadowColor = '#a855f7';
+        ctx.shadowBlur = 14;
+        ctx.lineWidth = 1.8;
+        for (let a = 0; a < 3; a++) {
+          const ang = tick * 0.14 + a * 2.1 + Math.random() * 0.4;
+          const r1 = h.r - 2;
+          const r2 = h.r + 8 + Math.random() * 6;
+          ctx.beginPath();
+          ctx.moveTo(h.x + Math.cos(ang) * r1, h.y + Math.sin(ang) * r1);
+          ctx.lineTo(h.x + Math.cos(ang + 0.2) * ((r1 + r2) * 0.5), h.y + Math.sin(ang + 0.2) * ((r1 + r2) * 0.5));
+          ctx.lineTo(h.x + Math.cos(ang) * r2, h.y + Math.sin(ang) * r2);
+          ctx.stroke();
+        }
+
+        // Glowing plasma orb core
+        const grad = ctx.createRadialGradient(h.x, h.y, 2, h.x, h.y, h.r + 4);
+        grad.addColorStop(0, '#ffffff');
+        grad.addColorStop(0.45, '#67e8f9');
+        grad.addColorStop(1, 'rgba(168, 85, 247, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, h.r + 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
       }
 
       // Goal flag
