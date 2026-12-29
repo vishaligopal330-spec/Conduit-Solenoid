@@ -386,7 +386,7 @@
       }
 
       // Coyote time & jump buffer
-      if (player.onGround) player.coyoteTimer = 6;
+      if (player.onGround) player.coyoteTimer = 8;
       else if (player.coyoteTimer > 0) player.coyoteTimer--;
 
       if (player.jumpBuffer > 0) player.jumpBuffer--;
@@ -400,8 +400,20 @@
         playTone(320, 560, 0.12, 'triangle', 0.08);
       }
 
-      // Gravity
-      player.vy += GRAVITY;
+      // Variable jump height (release Space/Up/W early for a shorter hop)
+      const jumpHeld = keys['Space'] || keys['ArrowUp'] || keys['KeyW'];
+      if (!jumpHeld && player.vy < -3) {
+        player.vy *= 0.55;
+      }
+
+      // Smooth gravity (lighter near jump apex, snappier when falling)
+      let gravityScale = 1;
+      if (Math.abs(player.vy) < 1.2 && !player.onGround) {
+        gravityScale = 0.72; // apex hang-time
+      } else if (player.vy > 0) {
+        gravityScale = 1.28; // faster, tighter fall
+      }
+      player.vy += GRAVITY * gravityScale;
       if (player.vy > 14) player.vy = 14;
 
       // Move X & resolve
