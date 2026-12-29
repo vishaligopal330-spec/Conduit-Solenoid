@@ -261,6 +261,10 @@
         ],
         pinLocks: [
           { x: 1680, y: 250, w: 22, h: 110, req: 'repel', label: 'REQ: REPEL (F)' }
+        ],
+        movingPlatforms: [
+          { x: 780, y: 240, w: 100, h: 18, rangeX: 70, rangeY: 0, speed: 0.03, phase: 0 },
+          { x: 1090, y: 310, w: 90, h: 18, rangeX: 0, rangeY: 60, speed: 0.035, phase: 1.2 }
         ]
       },
       {
@@ -306,6 +310,11 @@
         pinLocks: [
           { x: 1200, y: 260, w: 22, h: 110, req: 'repel', label: 'REQ: REPEL (F)' },
           { x: 2370, y: 150, w: 22, h: 110, req: 'high', label: 'REQ: PWR ≥ 1.5×' }
+        ],
+        movingPlatforms: [
+          { x: 470, y: 260, w: 100, h: 18, rangeX: 80, rangeY: 0, speed: 0.032, phase: 0 },
+          { x: 1660, y: 290, w: 96, h: 18, rangeX: 0, rangeY: 75, speed: 0.036, phase: 0.8 },
+          { x: 2240, y: 210, w: 90, h: 18, rangeX: 60, rangeY: 0, speed: 0.04, phase: 2.0 }
         ]
       },
       {
@@ -346,6 +355,10 @@
         ],
         pinLocks: [
           { x: 2200, y: 150, w: 22, h: 110, req: 'off', label: 'REQ: OFF (E)' }
+        ],
+        movingPlatforms: [
+          { x: 440, y: 230, w: 96, h: 18, rangeX: 0, rangeY: 65, speed: 0.035, phase: 0 },
+          { x: 1470, y: 250, w: 100, h: 18, rangeX: 85, rangeY: 0, speed: 0.038, phase: 1.5 }
         ]
       }
     ];
@@ -361,6 +374,7 @@
     let coins = [];
     let enemies = [];
     let pinLocks = [];
+    let movingPlatforms = [];
     let particles = [];
 
     const player = {
@@ -468,6 +482,13 @@
       coins = level.coins.map(([x, y]) => ({ x, y, collected: false }));
       enemies = level.enemies.map(e => ({ ...e, w: 30, h: 28, alive: true }));
       pinLocks = (level.pinLocks || []).map(p => ({ ...p, unlocked: false, openAmount: 0 }));
+      movingPlatforms = (level.movingPlatforms || []).map(mp => ({
+        ...mp,
+        baseX: mp.x,
+        baseY: mp.y,
+        vx: 0,
+        vy: 0
+      }));
       particles = [];
       player.x = level.spawn.x;
       player.y = level.spawn.y;
@@ -582,6 +603,17 @@
 
       if (player.vy > 14) player.vy = 14;
 
+      // Update moving platforms
+      for (const mp of movingPlatforms) {
+        const prevX = mp.x;
+        const prevY = mp.y;
+        const wave = Math.sin(tick * mp.speed + mp.phase);
+        mp.x = mp.baseX + wave * mp.rangeX;
+        mp.y = mp.baseY + wave * mp.rangeY;
+        mp.vx = mp.x - prevX;
+        mp.vy = mp.y - prevY;
+      }
+
       // Move X & resolve
       player.x += player.vx;
       if (player.x < 0) player.x = 0;
@@ -635,6 +667,22 @@
             player.onGround = true;
           } else if (player.vy < 0) {
             player.y = p.y + p.h;
+            player.vy = 0;
+          }
+        }
+      }
+
+      // Moving platform collision & ride-along
+      for (const mp of movingPlatforms) {
+        if (rectsOverlap(player, mp)) {
+          if (player.vy >= 0 && player.y + player.h - player.vy <= mp.y + Math.abs(mp.vy) + 12) {
+            player.y = mp.y - player.h;
+            player.vy = 0;
+            player.onGround = true;
+            player.x += mp.vx;
+            player.y += mp.vy;
+          } else if (player.vy < 0 && player.y - player.vy >= mp.y + mp.h - 10) {
+            player.y = mp.y + mp.h;
             player.vy = 0;
           }
         }
@@ -886,6 +934,33 @@
           ctx.fill();
           ctx.restore();
         }
+      }
+
+      // Moving platforms & travel tracks
+      for (const mp of movingPlatforms) {
+        // Dashed track line
+        ctx.save();
+        ctx.strokeStyle = level.theme === 'substation' ? 'rgba(56, 189, 248, 0.35)' : 'rgba(15, 23, 42, 0.25)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.moveTo(mp.baseX - mp.rangeX + mp.w / 2, mp.baseY - mp.rangeY + mp.h / 2);
+        ctx.lineTo(mp.baseX + mp.rangeX + mp.w / 2, mp.baseY + mp.rangeY + mp.h / 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // Platform body
+        ctx.fillStyle = level.theme === 'substation' ? '#0f172a' : '#334155';
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(mp.x, mp.y, mp.w, mp.h, 5);
+        ctx.fill();
+        ctx.stroke();
+
+        // Top grip stripe
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(mp.x + 8, mp.y + 3, mp.w - 16, 4);
       }
 
       // Pin-lock security gates
