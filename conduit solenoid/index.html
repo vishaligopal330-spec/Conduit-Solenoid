@@ -95,6 +95,47 @@
       font-size: 13px;
       color: #94a3b8;
     }
+    .solenoid-panel {
+      margin-top: 10px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 8px 14px;
+      font-size: 13px;
+      color: #e2e8f0;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+    .solenoid-panel button {
+      border: 1px solid #475569;
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      color: #f8fafc;
+      background: #1e293b;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .solenoid-panel button.active-on {
+      background: #0284c7;
+      border-color: #38bdf8;
+    }
+    .solenoid-panel button.active-repel {
+      background: #be123c;
+      border-color: #fb7185;
+    }
+    .solenoid-panel label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .solenoid-panel input[type="range"] {
+      width: 90px;
+      accent-color: #38bdf8;
+    }
     kbd {
       background: #1e293b;
       border: 1px solid #334155;
@@ -126,10 +167,22 @@
     </div>
   </div>
 
+  <div class="solenoid-panel">
+    <strong>Solenoid</strong>
+    <button id="sol-power" class="active-on">Power: ON (E)</button>
+    <button id="sol-polarity">Mode: ATTRACT (F)</button>
+    <label>
+      Strength
+      <input id="sol-strength" type="range" min="0.5" max="2.0" step="0.1" value="1.0" />
+      <span id="sol-strength-val">1.0×</span>
+    </label>
+  </div>
+
   <div class="controls-hint">
     Move: <kbd>A</kbd>/<kbd>D</kbd> or <kbd>←</kbd>/<kbd>→</kbd> &nbsp;|&nbsp;
     Jump: <kbd>W</kbd>, <kbd>↑</kbd>, or <kbd>Space</kbd> &nbsp;|&nbsp;
-    Restart Level: <kbd>R</kbd>
+    Solenoid: <kbd>E</kbd> On/Off, <kbd>F</kbd> Flip &nbsp;|&nbsp;
+    Restart: <kbd>R</kbd>
   </div>
 
   <script>
@@ -201,6 +254,10 @@
         enemies: [
           { x: 420, y: 412, minX: 280, maxX: 490, vx: 1.4 },
           { x: 1220, y: 382, minX: 1150, maxX: 1420, vx: 1.7 }
+        ],
+        solenoids: [
+          { x: 550, y: 310, radius: 190 },
+          { x: 1480, y: 290, radius: 200 }
         ]
       },
       {
@@ -232,6 +289,10 @@
         enemies: [
           { x: 960, y: 352, minX: 890, maxX: 1120, vx: 2.0 },
           { x: 1730, y: 332, minX: 1680, maxX: 1840, vx: 1.9 }
+        ],
+        solenoids: [
+          { x: 760, y: 290, radius: 190 },
+          { x: 1600, y: 240, radius: 200 }
         ]
       },
       {
@@ -265,6 +326,10 @@
           { x: 1000, y: 292, minX: 950, maxX: 1180, vx: 2.3 },
           { x: 1350, y: 392, minX: 1310, maxX: 1440, vx: 2.0 },
           { x: 2220, y: 232, minX: 2190, maxX: 2340, vx: 1.6 }
+        ],
+        solenoids: [
+          { x: 640, y: 260, radius: 200 },
+          { x: 1760, y: 230, radius: 210 }
         ]
       }
     ];
@@ -291,6 +356,40 @@
       invuln: 0
     };
 
+    const solenoidState = {
+      enabled: true,
+      mode: 'attract', // 'attract' | 'repel'
+      strength: 1.0
+    };
+
+    const solPowerBtn = document.getElementById('sol-power');
+    const solPolarityBtn = document.getElementById('sol-polarity');
+    const solStrengthInput = document.getElementById('sol-strength');
+    const solStrengthVal = document.getElementById('sol-strength-val');
+
+    function syncSolenoidUI() {
+      solPowerBtn.textContent = `Power: ${solenoidState.enabled ? 'ON' : 'OFF'} (E)`;
+      solPowerBtn.classList.toggle('active-on', solenoidState.enabled);
+      solPolarityBtn.textContent = `Mode: ${solenoidState.mode.toUpperCase()} (F)`;
+      solPolarityBtn.classList.toggle('active-repel', solenoidState.mode === 'repel');
+      solStrengthVal.textContent = `${solenoidState.strength.toFixed(1)}×`;
+    }
+
+    solPowerBtn.addEventListener('click', () => {
+      solenoidState.enabled = !solenoidState.enabled;
+      playTone(solenoidState.enabled ? 360 : 200, solenoidState.enabled ? 520 : 140, 0.1, 'sine', 0.06);
+      syncSolenoidUI();
+    });
+    solPolarityBtn.addEventListener('click', () => {
+      solenoidState.mode = solenoidState.mode === 'attract' ? 'repel' : 'attract';
+      playTone(solenoidState.mode === 'attract' ? 420 : 280, solenoidState.mode === 'attract' ? 600 : 180, 0.12, 'triangle', 0.06);
+      syncSolenoidUI();
+    });
+    solStrengthInput.addEventListener('input', (e) => {
+      solenoidState.strength = parseFloat(e.target.value);
+      syncSolenoidUI();
+    });
+
     const keys = {};
     window.addEventListener('keydown', (e) => {
       const code = e.code;
@@ -299,6 +398,16 @@
       }
       if (!keys[code] && (code === 'Space' || code === 'ArrowUp' || code === 'KeyW')) {
         player.jumpBuffer = 8;
+      }
+      if (!keys[code] && code === 'KeyE') {
+        solenoidState.enabled = !solenoidState.enabled;
+        playTone(solenoidState.enabled ? 360 : 200, solenoidState.enabled ? 520 : 140, 0.1, 'sine', 0.06);
+        syncSolenoidUI();
+      }
+      if (!keys[code] && code === 'KeyF') {
+        solenoidState.mode = solenoidState.mode === 'attract' ? 'repel' : 'attract';
+        playTone(solenoidState.mode === 'attract' ? 420 : 280, solenoidState.mode === 'attract' ? 600 : 180, 0.12, 'triangle', 0.06);
+        syncSolenoidUI();
       }
       if (code === 'KeyR' && state === 'playing') {
         loadLevel(levelIndex);
@@ -426,6 +535,25 @@
         gravityScale = 1.28; // faster, tighter fall
       }
       player.vy += GRAVITY * gravityScale;
+
+      // Magnetic solenoid field force
+      if (solenoidState.enabled && level.solenoids) {
+        const px = player.x + player.w / 2;
+        const py = player.y + player.h / 2;
+        for (const s of level.solenoids) {
+          const dx = s.x - px;
+          const dy = s.y - py;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 12 && dist < s.radius) {
+            const falloff = 1 - dist / s.radius;
+            const dir = solenoidState.mode === 'attract' ? 1 : -1;
+            const force = falloff * 0.65 * solenoidState.strength * dir;
+            player.vx += (dx / dist) * force;
+            player.vy += (dy / dist) * force;
+          }
+        }
+      }
+
       if (player.vy > 14) player.vy = 14;
 
       // Move X & resolve
@@ -571,6 +699,54 @@
 
       ctx.save();
       ctx.translate(-Math.round(cameraX), 0);
+
+      // Solenoid magnetic coils
+      if (level.solenoids) {
+        for (const s of level.solenoids) {
+          const isAttract = solenoidState.mode === 'attract';
+          const color = isAttract ? '56, 189, 248' : '251, 113, 133';
+          if (solenoidState.enabled) {
+            // Animated magnetic field rings
+            for (let i = 0; i < 3; i++) {
+              const phase = ((tick * 0.02 * (isAttract ? -1 : 1)) + i / 3 + 10) % 1;
+              const r = 24 + phase * (s.radius - 24);
+              ctx.strokeStyle = `rgba(${color}, ${(1 - phase) * 0.45})`;
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+            // Subtle field glow
+            const glow = ctx.createRadialGradient(s.x, s.y, 10, s.x, s.y, s.radius);
+            glow.addColorStop(0, `rgba(${color}, 0.22)`);
+            glow.addColorStop(1, `rgba(${color}, 0)`);
+            ctx.fillStyle = glow;
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Coil housing (steel core + copper windings)
+          ctx.fillStyle = '#334155';
+          ctx.beginPath();
+          ctx.roundRect(s.x - 16, s.y - 24, 32, 48, 6);
+          ctx.fill();
+          ctx.strokeStyle = '#64748b';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          ctx.fillStyle = '#d97706';
+          for (let wy = -16; wy <= 12; wy += 8) {
+            ctx.fillRect(s.x - 13, s.y + wy, 26, 4);
+          }
+
+          // Status LED
+          ctx.fillStyle = solenoidState.enabled ? (isAttract ? '#38bdf8' : '#fb7185') : '#475569';
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, 5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
 
       // Platforms
       for (const p of level.platforms) {
