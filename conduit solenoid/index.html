@@ -669,6 +669,14 @@
       return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
     }
 
+    function gameOver(reason) {
+      playTone(220, 80, 0.3, 'sawtooth', 0.09);
+      lives = 0;
+      updateHUD();
+      state = 'gameover';
+      showOverlay('GAME OVER', `${reason} Coins collected: ${totalCoins}.`, 'Play Again');
+    }
+
     function loseLife() {
       playTone(220, 90, 0.25, 'sawtooth', 0.08);
       lives--;
@@ -890,7 +898,7 @@
             spawnParticles(e.x + e.w / 2, e.y + e.h / 2, '#f43f5e', 12);
             playTone(420, 180, 0.12, 'square', 0.06);
           } else if (player.invuln === 0) {
-            loseLife();
+            gameOver('Hit by a patrolling enemy!');
             return;
           }
         }
@@ -905,7 +913,7 @@
         const py = player.y + player.h / 2;
         if (player.invuln === 0 && Math.hypot(px - h.x, py - h.y) < h.r + 12) {
           spawnParticles(h.x, h.y, '#67e8f9', 16);
-          loseLife();
+          gameOver('Zapped by an electrical energy obstacle!');
           return;
         }
       }
@@ -922,7 +930,7 @@
       }
       if (shadowEnemy.active && player.invuln === 0 && rectsOverlap(player, shadowEnemy)) {
         spawnParticles(shadowEnemy.x + 14, shadowEnemy.y + 18, '#a855f7', 16);
-        loseLife();
+        gameOver('Caught by your shadow!');
         return;
       }
 
