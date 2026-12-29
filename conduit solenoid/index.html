@@ -168,20 +168,23 @@
   </div>
 
   <div class="solenoid-panel">
-    <strong>Solenoid</strong>
+    <strong>Plasma Conduit</strong>
     <button id="sol-power" class="active-on">Power: ON (E)</button>
     <button id="sol-polarity">Mode: ATTRACT (F)</button>
+    <button id="sol-channel">Conduit: DUAL (C)</button>
+    <button id="sol-phase">Phase: STD (Q)</button>
     <label>
       Strength
       <input id="sol-strength" type="range" min="0.5" max="2.0" step="0.1" value="1.0" />
       <span id="sol-strength-val">1.0×</span>
     </label>
+    <span id="sol-locks-status" style="font-weight:700;color:#6ee7b7;margin-left:4px;">Locks: 0/0</span>
   </div>
 
   <div class="controls-hint">
     Move: <kbd>A</kbd>/<kbd>D</kbd> or <kbd>←</kbd>/<kbd>→</kbd> &nbsp;|&nbsp;
     Jump: <kbd>W</kbd>, <kbd>↑</kbd>, or <kbd>Space</kbd> &nbsp;|&nbsp;
-    Solenoid: <kbd>E</kbd> On/Off, <kbd>F</kbd> Flip &nbsp;|&nbsp;
+    Solenoid: <kbd>E</kbd> On/Off, <kbd>F</kbd> Flip, <kbd>C</kbd> Conduit, <kbd>Q</kbd> Phase &nbsp;|&nbsp;
     Restart: <kbd>R</kbd>
   </div>
 
@@ -405,20 +408,44 @@
     const solenoidState = {
       enabled: true,
       mode: 'attract', // 'attract' | 'repel'
+      channel: 'DUAL', // 'CH-A' | 'CH-B' | 'DUAL'
+      phase: 'STD',    // 'STD' | 'SYNC'
       strength: 1.0
     };
 
+    const CHANNELS = ['CH-A', 'CH-B', 'DUAL'];
     const solPowerBtn = document.getElementById('sol-power');
     const solPolarityBtn = document.getElementById('sol-polarity');
+    const solChannelBtn = document.getElementById('sol-channel');
+    const solPhaseBtn = document.getElementById('sol-phase');
     const solStrengthInput = document.getElementById('sol-strength');
     const solStrengthVal = document.getElementById('sol-strength-val');
+    const solLocksStatus = document.getElementById('sol-locks-status');
 
     function syncSolenoidUI() {
       solPowerBtn.textContent = `Power: ${solenoidState.enabled ? 'ON' : 'OFF'} (E)`;
       solPowerBtn.classList.toggle('active-on', solenoidState.enabled);
       solPolarityBtn.textContent = `Mode: ${solenoidState.mode.toUpperCase()} (F)`;
       solPolarityBtn.classList.toggle('active-repel', solenoidState.mode === 'repel');
+      solChannelBtn.textContent = `Conduit: ${solenoidState.channel} (C)`;
+      solChannelBtn.classList.toggle('active-on', solenoidState.channel === 'DUAL');
+      solPhaseBtn.textContent = `Phase: ${solenoidState.phase} (Q)`;
+      solPhaseBtn.classList.toggle('active-on', solenoidState.phase === 'SYNC');
       solStrengthVal.textContent = `${solenoidState.strength.toFixed(1)}×`;
+      const unlockedCount = pinLocks.filter(l => l.unlocked).length;
+      solLocksStatus.textContent = `Locks: ${unlockedCount}/${pinLocks.length}`;
+    }
+
+    function cycleChannel() {
+      const idx = CHANNELS.indexOf(solenoidState.channel);
+      solenoidState.channel = CHANNELS[(idx + 1) % CHANNELS.length];
+      playTone(480, 620, 0.08, 'sine', 0.06);
+      syncSolenoidUI();
+    }
+    function togglePhase() {
+      solenoidState.phase = solenoidState.phase === 'STD' ? 'SYNC' : 'STD';
+      playTone(solenoidState.phase === 'SYNC' ? 660 : 340, solenoidState.phase === 'SYNC' ? 880 : 260, 0.1, 'triangle', 0.06);
+      syncSolenoidUI();
     }
 
     solPowerBtn.addEventListener('click', () => {
@@ -431,6 +458,8 @@
       playTone(solenoidState.mode === 'attract' ? 420 : 280, solenoidState.mode === 'attract' ? 600 : 180, 0.12, 'triangle', 0.06);
       syncSolenoidUI();
     });
+    solChannelBtn.addEventListener('click', cycleChannel);
+    solPhaseBtn.addEventListener('click', togglePhase);
     solStrengthInput.addEventListener('input', (e) => {
       solenoidState.strength = parseFloat(e.target.value);
       syncSolenoidUI();
@@ -454,6 +483,12 @@
         solenoidState.mode = solenoidState.mode === 'attract' ? 'repel' : 'attract';
         playTone(solenoidState.mode === 'attract' ? 420 : 280, solenoidState.mode === 'attract' ? 600 : 180, 0.12, 'triangle', 0.06);
         syncSolenoidUI();
+      }
+      if (!keys[code] && code === 'KeyC') {
+        cycleChannel();
+      }
+      if (!keys[code] && code === 'KeyQ') {
+        togglePhase();
       }
       if (code === 'KeyR' && state === 'playing') {
         loadLevel(levelIndex);
@@ -650,18 +685,24 @@
       }
 
       // Pin-lock gates (update unlock state & block player while closed)
+      let lockStateChanged = false;
       for (const lock of pinLocks) {
+        const ch = solenoidState.channel;
+        const syncReady = solenoidState.phase === 'SYNC';
         const isConditionMet =
-          (lock.req === 'repel' && solenoidState.enabled && solenoidState.mode === 'repel') ||
-          (lock.req === 'high' && solenoidState.enabled && solenoidState.strength >= 1.5) ||
-          (lock.req === 'off' && !solenoidState.enabled);
+          (lock.req === 'repel' && solenoidState.enabled && solenoidState.mode === 'repel' && (ch === 'CH-A' || ch === 'DUAL')) ||
+          (lock.req === 'high' && solenoidState.enabled && solenoidState.strength >= 1.5 && (ch === 'CH-B' || ch === 'DUAL')) ||
+          (lock.req === 'off' && !solenoidState.enabled) ||
+          (syncReady && solenoidState.enabled && ch === 'DUAL' && solenoidState.strength >= 1.5);
 
         if (isConditionMet && !lock.unlocked) {
           lock.unlocked = true;
+          lockStateChanged = true;
           spawnParticles(lock.x + lock.w / 2, lock.y + lock.h / 2, '#34d399', 14);
           playTone(440, 880, 0.2, 'triangle', 0.08);
         } else if (!isConditionMet && lock.unlocked) {
           lock.unlocked = false;
+          lockStateChanged = true;
         }
 
         const targetOpen = lock.unlocked ? 1 : 0;
