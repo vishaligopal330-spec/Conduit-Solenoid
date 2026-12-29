@@ -264,41 +264,48 @@
         ]
       },
       {
-        width: 2200,
+        theme: 'substation',
+        width: 2600,
         spawn: { x: 60, y: 360 },
-        goal: { x: 2070, y: 240 },
+        goal: { x: 2470, y: 200 },
         platforms: [
-          { x: 0, y: 440, w: 320, h: 120 },
-          { x: 400, y: 380, w: 160, h: 22 },
-          { x: 640, y: 320, w: 160, h: 22 },
-          { x: 880, y: 380, w: 280, h: 180 },
-          { x: 1230, y: 320, w: 150, h: 22 },
-          { x: 1450, y: 260, w: 150, h: 22 },
-          { x: 1670, y: 360, w: 210, h: 200 },
-          { x: 1960, y: 300, w: 240, h: 260 },
-          // Extra floating platforms
-          { x: 190, y: 330, w: 110, h: 22 },
-          { x: 960, y: 250, w: 140, h: 22 },
-          { x: 1710, y: 240, w: 120, h: 22 }
+          { x: 0, y: 440, w: 280, h: 120 },
+          { x: 350, y: 380, w: 130, h: 20 },
+          { x: 560, y: 310, w: 120, h: 20 },
+          { x: 760, y: 240, w: 120, h: 20 },
+          { x: 960, y: 370, w: 300, h: 190 },
+          { x: 1340, y: 320, w: 130, h: 20 },
+          { x: 1550, y: 250, w: 130, h: 20 },
+          { x: 1760, y: 350, w: 240, h: 210 },
+          { x: 2090, y: 290, w: 180, h: 20 },
+          { x: 2350, y: 260, w: 250, h: 300 },
+          // High catwalk shortcuts
+          { x: 180, y: 310, w: 100, h: 18 },
+          { x: 1040, y: 220, w: 140, h: 18 },
+          { x: 1800, y: 210, w: 130, h: 18 }
         ],
         coins: [
-          [440, 340], [480, 340],
-          [680, 280], [720, 280],
-          [960, 340], [1000, 340], [1040, 340],
-          [1280, 280], [1320, 280],
-          [1500, 220], [1540, 220],
-          [1750, 320], [1790, 320]
+          [390, 340], [430, 340],
+          [600, 270], [800, 200],
+          [1020, 330], [1070, 330], [1120, 330],
+          [1090, 180], [1390, 280], [1600, 210],
+          [1840, 310], [1890, 310],
+          [2140, 250], [2190, 250], [2420, 220]
         ],
         enemies: [
-          { x: 960, y: 352, minX: 890, maxX: 1120, vx: 2.0 },
-          { x: 1730, y: 332, minX: 1680, maxX: 1840, vx: 1.9 }
+          { x: 1010, y: 342, minX: 970, maxX: 1220, vx: 2.3 },
+          { x: 1070, y: 192, minX: 1045, maxX: 1145, vx: 1.5 },
+          { x: 1820, y: 322, minX: 1770, maxX: 1960, vx: 2.2 },
+          { x: 2130, y: 262, minX: 2095, maxX: 2235, vx: 2.0 }
         ],
         solenoids: [
-          { x: 760, y: 290, radius: 190 },
-          { x: 1600, y: 240, radius: 200 }
+          { x: 670, y: 280, radius: 195 },
+          { x: 1450, y: 260, radius: 205 },
+          { x: 2040, y: 250, radius: 210 }
         ],
         pinLocks: [
-          { x: 2010, y: 190, w: 22, h: 110, req: 'high', label: 'REQ: PWR ≥ 1.5×' }
+          { x: 1200, y: 260, w: 22, h: 110, req: 'repel', label: 'REQ: REPEL (F)' },
+          { x: 2370, y: 150, w: 22, h: 110, req: 'high', label: 'REQ: PWR ≥ 1.5×' }
         ]
       },
       {
@@ -711,7 +718,25 @@
       cameraX = Math.max(0, Math.min(level.width - W, cameraX));
     }
 
+    const substationBg = new Image();
+    substationBg.src = 'substation-bg.jpg';
+
     function drawBackground() {
+      if (level && level.theme === 'substation') {
+        if (substationBg.complete && substationBg.naturalWidth > 0) {
+          const parallax = -((cameraX * 0.25) % W);
+          ctx.drawImage(substationBg, parallax, 0, W, H);
+          ctx.drawImage(substationBg, parallax + W, 0, W, H);
+        } else {
+          ctx.fillStyle = '#0b1220';
+          ctx.fillRect(0, 0, W, H);
+        }
+        // Dark moody tint so platforms & glowing effects pop
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.35)';
+        ctx.fillRect(0, 0, W, H);
+        return;
+      }
+
       const grad = ctx.createLinearGradient(0, 0, 0, H);
       grad.addColorStop(0, '#38bdf8');
       grad.addColorStop(0.65, '#bae6fd');
@@ -901,6 +926,15 @@
 
       // Platforms
       for (const p of level.platforms) {
+        if (level.theme === 'substation') {
+          ctx.fillStyle = '#1e293b';
+          ctx.fillRect(p.x, p.y, p.w, p.h);
+          ctx.fillStyle = '#38bdf8';
+          ctx.fillRect(p.x, p.y, p.w, 4);
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(p.x, p.y + 4, p.w, 4);
+          continue;
+        }
         // Dirt body
         ctx.fillStyle = '#92400e';
         ctx.fillRect(p.x, p.y, p.w, p.h);
