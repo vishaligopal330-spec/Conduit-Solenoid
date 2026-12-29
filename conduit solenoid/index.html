@@ -258,6 +258,9 @@
         solenoids: [
           { x: 550, y: 310, radius: 190 },
           { x: 1480, y: 290, radius: 200 }
+        ],
+        pinLocks: [
+          { x: 1680, y: 250, w: 22, h: 110, req: 'repel', label: 'REQ: REPEL (F)' }
         ]
       },
       {
@@ -293,6 +296,9 @@
         solenoids: [
           { x: 760, y: 290, radius: 190 },
           { x: 1600, y: 240, radius: 200 }
+        ],
+        pinLocks: [
+          { x: 2010, y: 190, w: 22, h: 110, req: 'high', label: 'REQ: PWR ≥ 1.5×' }
         ]
       },
       {
@@ -330,6 +336,9 @@
         solenoids: [
           { x: 640, y: 260, radius: 200 },
           { x: 1760, y: 230, radius: 210 }
+        ],
+        pinLocks: [
+          { x: 2200, y: 150, w: 22, h: 110, req: 'off', label: 'REQ: OFF (E)' }
         ]
       }
     ];
@@ -344,6 +353,7 @@
     let level = null;
     let coins = [];
     let enemies = [];
+    let pinLocks = [];
     let particles = [];
 
     const player = {
@@ -450,6 +460,7 @@
       level = LEVELS[idx];
       coins = level.coins.map(([x, y]) => ({ x, y, collected: false }));
       enemies = level.enemies.map(e => ({ ...e, w: 30, h: 28, alive: true }));
+      pinLocks = (level.pinLocks || []).map(p => ({ ...p, unlocked: false, openAmount: 0 }));
       particles = [];
       player.x = level.spawn.x;
       player.y = level.spawn.y;
@@ -566,6 +577,35 @@
           if (player.vx > 0) player.x = p.x - player.w;
           else if (player.vx < 0) player.x = p.x + p.w;
           player.vx = 0;
+        }
+      }
+
+      // Pin-lock gates (update unlock state & block player while closed)
+      for (const lock of pinLocks) {
+        const isConditionMet =
+          (lock.req === 'repel' && solenoidState.enabled && solenoidState.mode === 'repel') ||
+          (lock.req === 'high' && solenoidState.enabled && solenoidState.strength >= 1.5) ||
+          (lock.req === 'off' && !solenoidState.enabled);
+
+        if (isConditionMet && !lock.unlocked) {
+          lock.unlocked = true;
+          spawnParticles(lock.x + lock.w / 2, lock.y + lock.h / 2, '#34d399', 14);
+          playTone(440, 880, 0.2, 'triangle', 0.08);
+        } else if (!isConditionMet && lock.unlocked) {
+          lock.unlocked = false;
+        }
+
+        const targetOpen = lock.unlocked ? 1 : 0;
+        lock.openAmount += (targetOpen - lock.openAmount) * 0.14;
+
+        if (lock.openAmount < 0.75) {
+          const slideY = lock.y - lock.openAmount * (lock.h - 14);
+          const gateRect = { x: lock.x, y: slideY, w: lock.w, h: lock.h };
+          if (rectsOverlap(player, gateRect)) {
+            if (player.vx > 0) player.x = gateRect.x - player.w;
+            else if (player.vx < 0) player.x = gateRect.x + gateRect.w;
+            player.vx = 0;
+          }
         }
       }
 
@@ -746,6 +786,42 @@
           ctx.arc(s.x, s.y, 5, 0, Math.PI * 2);
           ctx.fill();
         }
+      }
+
+      // Pin-lock security gates
+      for (const lock of pinLocks) {
+        const slideY = lock.y - lock.openAmount * (lock.h - 14);
+        // Outer guide frame
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+        ctx.fillRect(lock.x - 4, lock.y - 6, lock.w + 8, 12);
+
+        // Sliding steel door
+        ctx.fillStyle = lock.unlocked ? '#334155' : '#1e293b';
+        ctx.strokeStyle = lock.unlocked ? '#34d399' : '#f43f5e';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(lock.x, slideY, lock.w, lock.h, 4);
+        ctx.fill();
+        ctx.stroke();
+
+        // Locking pins (3 pins that retract when unlocked)
+        for (let i = 0; i < 3; i++) {
+          const pinY = slideY + 22 + i * 32;
+          const pinExtend = (1 - lock.openAmount) * 6;
+          ctx.fillStyle = lock.unlocked ? '#34d399' : '#fb7185';
+          ctx.fillRect(lock.x - pinExtend, pinY - 4, lock.w + pinExtend * 2, 8);
+        }
+
+        // Control requirement badge above the lock
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.beginPath();
+        ctx.roundRect(lock.x - 44, lock.y - 30, 110, 20, 5);
+        ctx.fill();
+        ctx.fillStyle = lock.unlocked ? '#6ee7b7' : '#fda4af';
+        ctx.font = 'bold 10px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(lock.unlocked ? 'UNLOCKED' : lock.label, lock.x + lock.w / 2, lock.y - 17);
+        ctx.textAlign = 'left';
       }
 
       // Platforms
