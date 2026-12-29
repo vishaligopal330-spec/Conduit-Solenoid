@@ -740,11 +740,45 @@
       ctx.save();
       ctx.translate(-Math.round(cameraX), 0);
 
-      // Solenoid magnetic coils
+      // Solenoid magnetic coils & animated energy pulses
       if (level.solenoids) {
         for (const s of level.solenoids) {
           const isAttract = solenoidState.mode === 'attract';
           const color = isAttract ? '56, 189, 248' : '251, 113, 133';
+          const hexColor = isAttract ? '#38bdf8' : '#fb7185';
+
+          // Glowing energy conduit connecting solenoid to pin-lock gate
+          if (pinLocks.length > 0) {
+            const target = pinLocks[0];
+            const tx = target.x + target.w / 2;
+            const ty = target.y + target.h / 2;
+            ctx.save();
+            ctx.strokeStyle = solenoidState.enabled ? `rgba(${color}, 0.3)` : 'rgba(71, 85, 105, 0.35)';
+            ctx.lineWidth = 3;
+            ctx.setLineDash([8, 8]);
+            ctx.beginPath();
+            ctx.moveTo(s.x, s.y);
+            ctx.lineTo(tx, ty);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Animated traveling energy pulse orbs along the conduit
+            if (solenoidState.enabled) {
+              ctx.shadowColor = hexColor;
+              ctx.shadowBlur = 12;
+              for (let p = 0; p < 3; p++) {
+                const t = ((tick * 0.015 * solenoidState.strength) + p / 3) % 1;
+                const px = s.x + (tx - s.x) * t;
+                const py = s.y + (ty - s.y) * t;
+                ctx.fillStyle = hexColor;
+                ctx.beginPath();
+                ctx.arc(px, py, 3.5, 0, Math.PI * 2);
+                ctx.fill();
+              }
+            }
+            ctx.restore();
+          }
+
           if (solenoidState.enabled) {
             // Animated magnetic field rings
             for (let i = 0; i < 3; i++) {
@@ -758,12 +792,32 @@
             }
             // Subtle field glow
             const glow = ctx.createRadialGradient(s.x, s.y, 10, s.x, s.y, s.radius);
-            glow.addColorStop(0, `rgba(${color}, 0.22)`);
+            glow.addColorStop(0, `rgba(${color}, 0.24)`);
             glow.addColorStop(1, `rgba(${color}, 0)`);
             ctx.fillStyle = glow;
             ctx.beginPath();
             ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
             ctx.fill();
+
+            // Flickering electrical arcs around the coil
+            if (Math.random() < 0.45 * solenoidState.strength) {
+              ctx.save();
+              ctx.strokeStyle = hexColor;
+              ctx.shadowColor = hexColor;
+              ctx.shadowBlur = 10;
+              ctx.lineWidth = 1.8;
+              ctx.beginPath();
+              const angle = Math.random() * Math.PI * 2;
+              const startR = 16;
+              const endR = 32 + Math.random() * 20;
+              const mx = s.x + Math.cos(angle + (Math.random() - 0.5) * 0.4) * ((startR + endR) * 0.5);
+              const my = s.y + Math.sin(angle + (Math.random() - 0.5) * 0.4) * ((startR + endR) * 0.5);
+              ctx.moveTo(s.x + Math.cos(angle) * startR, s.y + Math.sin(angle) * startR);
+              ctx.lineTo(mx, my);
+              ctx.lineTo(s.x + Math.cos(angle) * endR, s.y + Math.sin(angle) * endR);
+              ctx.stroke();
+              ctx.restore();
+            }
           }
 
           // Coil housing (steel core + copper windings)
@@ -780,11 +834,18 @@
             ctx.fillRect(s.x - 13, s.y + wy, 26, 4);
           }
 
-          // Status LED
-          ctx.fillStyle = solenoidState.enabled ? (isAttract ? '#38bdf8' : '#fb7185') : '#475569';
+          // Glowing status LED core
+          ctx.save();
+          const pulse = 4.5 + Math.sin(tick * 0.18) * 1.3;
+          if (solenoidState.enabled) {
+            ctx.shadowColor = hexColor;
+            ctx.shadowBlur = 14;
+          }
+          ctx.fillStyle = solenoidState.enabled ? hexColor : '#475569';
           ctx.beginPath();
-          ctx.arc(s.x, s.y, 5, 0, Math.PI * 2);
+          ctx.arc(s.x, s.y, solenoidState.enabled ? pulse : 4.5, 0, Math.PI * 2);
           ctx.fill();
+          ctx.restore();
         }
       }
 
